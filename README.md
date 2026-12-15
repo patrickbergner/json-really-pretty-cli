@@ -149,8 +149,13 @@ go build -o jrp .
 
 `build.sh` formats, vets, tests and cross compiles static binaries for
 `windows/amd64`, `windows/arm64`, `linux/amd64`, `linux/arm64` and
-`darwin/arm64` into `dist/`:
+`darwin/arm64` into this directory, as `jrp-<platform>`. `dist/package.sh` packs
+them into the release zips in `dist/`:
 
 ```bash
 ./build.sh
+./dist/package.sh
 ```
+
+`build.sh` also writes [LICENSES-third-party.txt](LICENSES-third-party.txt), the license
+texts of what is compiled into the binaries. Commit that file when it changes.

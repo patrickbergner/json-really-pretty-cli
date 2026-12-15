@@ -24,11 +24,12 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Vet
-        run: go vet ./...
-
-      - name: Test
-        run: go test ./...
-
+      # build.sh runs go vet and go test before it cross-compiles every platform
       - name: Build
-        run: go build ./...
+        run: ./build.sh
+
+      # Packaging is where a rename silently breaks a release, so it runs on
+      # every push rather than being exercised for the first time on a tag.
+      # package.sh asserts its own archive layouts.
+      - name: Package
+        run: bash dist/package.sh

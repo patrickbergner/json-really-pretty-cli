@@ -42,7 +42,7 @@ jobs:
           echo "Version: $version"
 
       - name: Build all targets
-        run: bash build.sh "${{ steps.version.outputs.version }}"
+        run: ./build.sh
 
       # The ldflags stamp is the one thing no test covers. Only the linux/amd64
       # binary can be run here.
@@ -50,56 +50,26 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          reported="$(./dist/jrp_linux_amd64 --version)"
+          reported="$(./jrp-linux-amd64 --version)"
           if [ "$reported" != "jrp $VERSION" ]; then
             echo "error: the binary reports '$reported', expected 'jrp $VERSION'" >&2
             exit 1
           fi
 
-      - name: Package platform archives
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts
-          for binary in dist/jrp_*; do
-            name="$(basename "$binary")"
-            platform="${name#jrp_}"
-            platform="${platform%.exe}"
-
-            payload="jrp-${VERSION}"
-            rm -rf "staging/${platform}"
-            mkdir -p "staging/${platform}/${payload}"
-
-            if [[ "$binary" == *.exe ]]; then
-              cp "$binary" "staging/${platform}/${payload}/jrp.exe"
-            else
-              cp "$binary" "staging/${platform}/${payload}/jrp"
-              chmod +x "staging/${platform}/${payload}/jrp"
-            fi
-
-            cp dist-readme.txt "staging/${platform}/${payload}/readme.txt"
-            cp LICENSE "staging/${platform}/${payload}/LICENSE"
-
-            artifact_name="jrp-${VERSION}-${platform//_/-}.zip"
-            (cd "staging/${platform}" && zip -r -q "../../artifacts/${artifact_name}" "${payload}")
-            echo "packaged artifacts/${artifact_name}"
-          done
-          ls -l artifacts
-
-      # Lets a download be checked, and lets the AUR packages verify the zips
-      # they are built from against what this run produced.
-      - name: Checksums
-        working-directory: artifacts
-        run: sha256sum *.zip >SHA256SUMS.txt && cat SHA256SUMS.txt
+      # One zip per platform holding jrp-<version>/ with the binary under its
+      # plain name, the short readme and the licenses; package.sh checks each
+      # archive's contents and writes dist/SHA256SUMS.txt, which also lets the
+      # AUR packages verify the zips they are built from.
+      - name: Package
+        run: bash dist/package.sh
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
           name: jrp-${{ steps.version.outputs.version }}-archives
           path: |
-            artifacts/*.zip
-            artifacts/SHA256SUMS.txt
+            dist/jrp-*.zip
+            dist/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0 # the payload is already-compressed archives
 
@@ -111,13 +81,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          archives=(artifacts/jrp-"$VERSION"-*.zip)
+          archives=(dist/jrp-"$VERSION"-*.zip)
           if [ "${#archives[@]}" -ne 5 ]; then
-            echo "error: expected 5 archives, found ${#archives[@]}" >&2
+            echo "error: expected 5 archives in dist/, found ${#archives[@]}" >&2
             printf '  %s\n' "${archives[@]}" >&2
             exit 1
           fi
           gh release create "${GITHUB_REF_NAME}" \
             --title "JSON Really Pretty ${VERSION}" \
             --generate-notes \
-            "${archives[@]}" artifacts/SHA256SUMS.txt
+            "${archives[@]}" dist/SHA256SUMS.txt

@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Cross compiles jrp for every supported platform into dist/.
+# Cross compiles jrp for every supported platform next to this script (gitignored).
 # Usage: ./build.sh [optional version override]
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
 VERSION="${1:-$(cat VERSION)}"
-OUT_DIR="dist"
 
 echo "formatting"
 go fmt ./...
@@ -25,8 +24,8 @@ TARGETS=(
   "darwin/arm64"
 )
 
-rm -rf "$OUT_DIR"
-mkdir -p "$OUT_DIR"
+echo "writing the licenses of Go and the modules"
+go run ./tools/licenses LICENSES-third-party.txt
 
 for target in "${TARGETS[@]}"; do
   goos="${target%/*}"
@@ -37,7 +36,7 @@ for target in "${TARGETS[@]}"; do
     platform="macos"
   fi
 
-  out="$OUT_DIR/jrp_${platform}_${goarch}"
+  out="jrp-${platform}-${goarch}"
   if [[ "$goos" == "windows" ]]; then
     out="${out}.exe"
   fi
@@ -45,7 +44,7 @@ for target in "${TARGETS[@]}"; do
   echo "building $out"
   # CGO is off so every target is a plain cross compile with no toolchain of its own; -trimpath keeps local paths out of the binary.
   CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
-    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "$out" .
+    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "./$out" .
 done
 
 echo "built version ${VERSION}, done"

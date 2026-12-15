@@ -1,1 +1,8 @@
-/dist/
+# Built binaries
+/jrp-*
+
+# Release packages. dist/package.sh and dist/readme.txt are sources and stay;
+# stage/ is where package.sh assembles each one, and a failed run leaves it.
+/dist/jrp-*
+/dist/SHA256SUMS.txt
+/dist/stage/
