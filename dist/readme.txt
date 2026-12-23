@@ -11,6 +11,8 @@ that fall back to conventional one-member-per-line output.
 
 Flags:
   -w, --write             rewrite each named file in place instead of writing to stdout
+  -c, --check             only list the files that are not formatted, and exit with 1 if there are any
+  -l, --lines             read JSON Lines: format each line as a document of its own
   -i, --indent int        number of spaces per indentation level (default 4)
   -t, --tab               indent with tabs instead of spaces
   -x, --max-width int     expand containers whose one-line form would pass this column (0 disables, default 0)

@@ -1,2 +1,1 @@
-*.sh text=auto eol=lf
-dist/readme.txt text eol=lf
+* text=auto eol=lf

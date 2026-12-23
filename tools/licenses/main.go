@@ -16,7 +16,7 @@ import (
 	"strings"
 )
 
-const command = "."
+const command = "./cmd/jrp"
 
 // platforms are the operating systems the executable is built for; each can need other modules.
 var platforms = []string{"windows", "linux", "darwin"}

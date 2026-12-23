@@ -11,8 +11,36 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
-    name: Build and test
+  test:
+    name: Test (${{ matrix.os }}, Go ${{ matrix.go }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Rewriting a file in place works differently on each of them
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        go: [stable]
+        include:
+          # The oldest Go that go.mod admits
+          - os: ubuntu-latest
+            go: '1.24'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: true
+
+      # Checks gofmt, then runs go vet and go test
+      - name: Test
+        run: bash run-tests.sh
+        shell: bash
+
+  build:
+    name: Build and package
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -21,12 +49,17 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
-      # build.sh runs go vet and go test before it cross-compiles every platform
+      # Cross-compiles every platform
       - name: Build
         run: ./build.sh
+
+      # build.sh writes this file, so it differs if it was not committed along
+      # with a change of what is compiled in.
+      - name: Check that LICENSES-third-party.txt is up to date
+        run: git diff --exit-code LICENSES-third-party.txt
 
       # Packaging is where a rename silently breaks a release, so it runs on
       # every push rather than being exercised for the first time on a tag.

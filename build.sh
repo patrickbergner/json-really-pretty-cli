@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cross compiles jrp for every supported platform next to this script (gitignored).
+# Cross compiles jrp for every supported platform next to this script (gitignored). Tests: ./run-tests.sh
 # Usage: ./build.sh [optional version override]
 set -euo pipefail
 
@@ -7,14 +7,8 @@ cd "$(dirname "$0")"
 
 VERSION="${1:-$(cat VERSION)}"
 
-echo "formatting"
-go fmt ./...
-
-echo "vetting"
-go vet ./...
-
-echo "testing"
-go test ./...
+# What gets released takes the library from go.mod, even where a go.work points to one that is being worked on.
+export GOWORK=off
 
 TARGETS=(
   "windows/amd64"
@@ -44,7 +38,7 @@ for target in "${TARGETS[@]}"; do
   echo "building $out"
   # CGO is off so every target is a plain cross compile with no toolchain of its own; -trimpath keeps local paths out of the binary.
   CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
-    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "./$out" .
+    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "./$out" ./cmd/jrp
 done
 
 echo "built version ${VERSION}, done"

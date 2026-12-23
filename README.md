@@ -15,7 +15,7 @@ and PHP at [json-really-pretty-php](https://github.com/patrickbergner/json-reall
 Every common pretty printer treats JSON as a list of members: one member, one
 line. That is fine for a small nested config, and terrible for everything else.
 A file of 200 flat records turns into 1400 lines of scroll, and a value you
-could have read at a glance is smeared over four lines:
+could have read at a glance is smeared over five lines:
 
 ```json
 {
@@ -74,11 +74,29 @@ carries them stays open:
 Two more properties worth knowing:
 
 - **The rewrite is textual, not a round trip through a decoded value.** Key
-  order and number formatting survive exactly as written — no `1e3` turning
-  into `1000`, no reordered members, no lost precision on big integers.
+  order, repeated keys and number formatting survive exactly as written — no
+  `1e3` turning into `1000`, no reordered members, no lost precision on big
+  integers. Only strings are tidied up: an escape that JSON does not need
+  becomes the character it stands for, so `gr\u00fc\u00dfe` reads `grüße` and
+  `https:\/\/` reads `https://`.
 - **In-place rewrites are atomic.** `-w` writes a temporary file next to the
-  original and renames it over, carrying the original file mode, so an
-  interrupted run cannot leave a truncated file behind.
+  original and swaps it in, so an interrupted run cannot leave a truncated file
+  behind. The file keeps its permissions, a symbolic link stays one, and a file
+  that is already formatted is not touched at all.
+
+## Installation
+
+Download the zip for your platform from the
+[releases](https://github.com/patrickbergner/json-really-pretty-cli/releases)
+and put `jrp` anywhere on your `PATH`, or let Go build it:
+
+```bash
+go install github.com/patrickbergner/json-really-pretty-cli/cmd/jrp@latest
+```
+
+For Arch Linux, the AUR has [jrp](https://aur.archlinux.org/packages/jrp), which
+is built from source, and [jrp-bin](https://aur.archlinux.org/packages/jrp-bin)
+with the binary from the release.
 
 ## Usage
 
@@ -92,18 +110,33 @@ Reads from stdin when given no files or `-`, and writes to stdout unless
 ```bash
 jrp config.json                 # format to stdout
 curl -s https://api/x | jrp     # format a response
-jrp -w src/**/*.json            # rewrite files in place
+jrp -w *.json                   # rewrite files in place
+jrp -c *.json                   # list the files that are not formatted
+jrp -l events.jsonl             # one document per line (see below)
 jrp -x 100 -n 12 data.json      # with hard caps (see below)
 ```
 
-Exit status is `0` on success and `1` if any input could not be read or parsed;
-a file that fails to parse is reported on stderr and left untouched.
+To reach the files in all subfolders as well:
+
+```bash
+find src -name '*.json' -exec jrp -w {} +                          # Linux, macOS, Git Bash
+jrp -w (Get-ChildItem src -Recurse -Filter *.json).FullName        # PowerShell
+```
+
+Exit status is `0` on success and `1` if any input could not be read or parsed
+or, with `-c`, is not formatted. A file that fails to parse is reported on
+stderr with the line and column of the problem, and left untouched.
+
+The input has to be UTF-8, with or without a byte order mark. The output has no
+byte order mark and always ends its lines with a line feed.
 
 ## Options
 
 | Flag | Default | Description |
 | --- | --- | --- |
 | `-w`, `--write` | off | Rewrite each named file in place instead of writing to stdout. Cannot be combined with stdin. |
+| `-c`, `--check` | off | Only list the files that are not formatted, and exit with `1` if there are any. |
+| `-l`, `--lines` | off | Read JSON Lines: format each line as a document of its own. Cannot be combined with `-w` or `-c`. |
 | `-i`, `--indent int` | `4` | Number of spaces per indentation level. |
 | `-t`, `--tab` | off | Indent with tabs instead of spaces. |
 | `-x`, `--max-width int` | `0` | Expand containers whose one-line form would pass this column. `0` disables. |
@@ -122,8 +155,9 @@ optional ceilings for people who do want a limit, and both are off by default.
 
 - `-x 40` expands anything whose single line would reach past column 40, so a
   long record falls back to conventional one-member-per-line output while its
-  short neighbours stay inline. The cap is best effort: a single string literal
+  short neighbors stay inline. The cap is best effort: a single string literal
   longer than the limit still overflows, because JSON strings cannot be wrapped.
+  With `-t`, a tab counts as four columns.
 - `-n 3` expands anything with more than three members or elements, regardless
   of how short the line would be.
 
@@ -137,22 +171,44 @@ The defaults (`{ "a": 1 }` and `[1, 2]`) are chosen so that objects and arrays
 stay visually distinct at a glance even when both are on the same line.
 
 `--sort-keys` is the only flag that changes the data's presentation order;
-without it the input order is preserved byte for byte.
+without it the input order is preserved byte for byte. Members with the same key
+stay in the order they are in.
+
+### Checking files
+
+`-c` lists the files that `-w` would rewrite, which suits a CI job or a
+pre-commit hook. It needs the same style options as `-w` to come to the same
+result.
+
+### JSON Lines
+
+With `-l`, every line of the input is a document (JSON Lines, also known as
+NDJSON). Each is written as soon as it is read, so `jrp` can follow a log:
+
+```bash
+tail -f events.jsonl | jrp -l
+```
+
+A flat record stays on its line, one with structure opens up over several. That
+makes the output something to read and no longer JSON Lines, which is why it only
+goes to stdout. A line that is not JSON is reported on stderr, and `jrp` goes on
+with the next.
 
 ## Building
 
 Requires Go 1.24 or newer.
 
 ```bash
-go build -o jrp .
+go build -o jrp ./cmd/jrp
 ```
 
-`build.sh` formats, vets, tests and cross compiles static binaries for
-`windows/amd64`, `windows/arm64`, `linux/amd64`, `linux/arm64` and
-`darwin/arm64` into this directory, as `jrp-<platform>`. `dist/package.sh` packs
-them into the release zips in `dist/`:
+`run-tests.sh` checks the formatting, vets and tests. `build.sh` cross compiles
+static binaries for `windows/amd64`, `windows/arm64`, `linux/amd64`,
+`linux/arm64` and `darwin/arm64` into this directory, as `jrp-<platform>`.
+`dist/package.sh` packs them into the release zips in `dist/`:
 
 ```bash
+./run-tests.sh
 ./build.sh
 ./dist/package.sh
 ```
